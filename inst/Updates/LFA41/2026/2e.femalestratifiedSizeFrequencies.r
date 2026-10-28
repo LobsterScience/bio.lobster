@@ -1,8 +1,11 @@
 #size frequencies females
 require(bio.survey)
 require(bio.lobster)
-
+require(bio.utilities)
+require(devtools)
+require(PBSmapping)
 p=list()
+
 p$libs = NULL
 fp = file.path(project.datadirectory('bio.lobster'),"assessments", "LFA41", "2026",'indicators')
 la()
@@ -125,8 +128,6 @@ assessment.year = p$current.assessment.year ########### check the year #########
       
 
 # DFO survey All stations including adjacent
-      p$define.by.polygons = F
-      p$lobster.subunits=F
       p$area = 'Georges.Canada'
       p$reweight.strata = F #this subsets 
       
