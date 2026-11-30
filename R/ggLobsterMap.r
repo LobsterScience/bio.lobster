@@ -11,6 +11,8 @@ ggLobsterMap <- function(
     attrColumn='Z',
     addGrids=FALSE,
     addGridsDepthPruned=FALSE,
+    addGridGroupings = FALSE,
+    addGridGroupingLabels = FALSE,
     addNAFO=FALSE,
     nafo='4X',
     bathy=TRUE,
@@ -155,13 +157,16 @@ ggLobsterMap <- function(
   cents <- readRDS(
     file.path(layerDir,"LFALabelsSF.rds")
   )
+  ggs <- readRDS(
+    file.path(layerDir,"GridGroupings_DepthPruned_37Split.rds")
+  )
   
   
-  st_crs(ns_coast) <- st_crs(grids) <- st_crs(lfa) <-
+ st_crs(ggs) <- st_crs(ns_coast) <- st_crs(grids) <- st_crs(lfa) <-
     st_crs(bath) <- st_crs(cents) <- 4326
   
   gridCent <- st_centroid(grids)
-  
+  ggCent <- st_centroid(ggs)
   
   if(addNAFOLabels){
     
@@ -176,6 +181,14 @@ ggLobsterMap <- function(
     labs$lab <- nafo
   }
   
+  if(addGridGroupingLabels){
+    
+    labs <- subset(
+      ggCent,
+      LFA %in% area
+    )
+    labs$lab <- labs$GridGroup
+  }
   
   # ----------------------
   # Crop layers early
@@ -197,6 +210,11 @@ ggLobsterMap <- function(
   grids <- suppressWarnings(
     st_crop(grids, crop_box)
   )
+  
+  ggs <- suppressWarnings(
+    st_crop(ggs, crop_box)
+  )
+  
   
   lfa <- suppressWarnings(
     st_crop(lfa, crop_box)
@@ -248,6 +266,14 @@ ggLobsterMap <- function(
     )
   }
   
+  if(addGridGroupings){
+    
+    p <- p + geom_sf(
+      data=ggs,
+      fill=fills,
+      colour='grey'
+    )
+  }
   
   # ----------------------
   # LFA outlines
@@ -553,7 +579,25 @@ ggLobsterMap <- function(
       family="sans"
     )
   }
-  
+  if(addGridGroupingLabels){
+    
+    p <- p + geom_sf_label(
+      data=ggCent,
+      aes(label=GridGroup),
+      fill=alpha(
+        "white",
+        0.9
+      ),
+      color=grid_label_colour,
+      label.size=0,
+      label.padding=unit(
+        0.1,
+        "lines"
+      ),
+      size=grid_label_size,
+      family="sans"
+    )
+  }
   
   # ----------------------
   # NAFO labels
