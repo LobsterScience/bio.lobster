@@ -2,26 +2,28 @@ sdmTMBcv_predictions <- function(object, response_var, offset_var = NULL) {
   
   x <- object$data
   k <- length(object$models)
-  
+
   out <- vector("list", k)
   
   for(i in seq_len(k)) {
     
     mod <- object$models[[i]]
+    is_delta <- length(mod$family$family) > 1
     
     train <- subset(x, fold_id != i)
     test  <- subset(x, fold_id == i)
     
+    if (is_delta) {
+        train$p_occ <-  predict(   mod,  newdata = train,  model = 1,   type = "response"  )$est
+        test$p_occ <- test$cv_predicted_1
+        }
+
+
     if(is.null(offset_var)) {
       pr <- predict(mod, newdata = train)
     } else {
       stopifnot(offset_var %in% names(train))
-      pr <- predict(
-        mod,
-        newdata = train,
-        offset = train[[offset_var]],
-        type='response'
-      )
+      pr <- predict(  mod, newdata = train,offset = train[[offset_var]], type='response')
     }
     train$obs  <- train[[response_var]]
     train$pred <- pr$est
@@ -68,9 +70,9 @@ cv_count_metrics <- function(obs, pred) {
     data.frame( Deviance = deviance,Pbias = pbias )
 }
 
-cv_tweedie_metrics <- function(obs, pred) {
+cv_tweedie_metrics <- function(obs, pred,p) {
     pred <- pmax(pred, 1e-10)
-   deviance <- 2 * sum(  ifelse(obs == 0, -pred,obs * log(obs / pred) - (obs - pred)),na.rm = TRUE)
+   deviance=tweedie::tweedie.dev(   y = obs, mu = pred,  power = p )
    pbias = 100 * sum(pred - obs, na.rm = TRUE) / sum(obs, na.rm = TRUE)
    data.frame( Tweedie_Deviance = deviance,
               R2 = 1 - sum((obs - pred)^2, na.rm = TRUE) /sum((obs - mean(obs, na.rm = TRUE))^2, na.rm = TRUE),
@@ -80,23 +82,23 @@ cv_tweedie_metrics <- function(obs, pred) {
 
 cv_delta_metrics <- function(obs, pred, p_occ = NULL) {
     ii <- obs > 0
-    out <- data.frame(Positive_MAE =if(any(ii))  Metrics::mae(obs[ii], pred[ii])  else NA,
-                      Positive_RMSE = if(any(ii)) Metrics::rmse(obs[ii], pred[ii])  else NA,
-                      Observed_Zero_Rate =mean(obs == 0),
-                      Predicted_Zero_Rate =  mean(pred < 1e-5) ,
-                      pbias = 100 * sum(pred - obs, na.rm = TRUE) / sum(obs, na.rm = TRUE)
-                        )
-      if(!is.null(p_occ)) {
-                      eps <- 1e-15
-                      p_occ <- pmax(pmin(p_occ, 1 - eps), eps)
-                      obs_occ <- as.integer(obs > 0)
-                      out$Occurrence_LogLoss <- -mean(obs_occ * log(p_occ) +(1 - obs_occ) * log(1 - p_occ))
-                      out$Occurrence_Brier <- mean( (obs_occ - p_occ)^2)
-      out$Occurrence_AUC <- tryCatch( as.numeric(  pROC::auc(obs_occ, p_occ)),error = function(e) NA)
-        }
-    out
-    }
-
+   out <- data.frame(  Positive_MAE =   if (any(ii)) Metrics::mae(obs[ii], pred[ii]) else NA,
+                       Positive_RMSE =  if (any(ii)) Metrics::rmse(obs[ii], pred[ii]) else NA,
+                       Positive_Bias =   if (any(ii))  mean(pred[ii] - obs[ii], na.rm = TRUE)  else NA,
+                       Observed_Zero_Rate = mean(obs == 0),
+                       Predicted_Mean_Biomass = mean(pred, na.rm = TRUE),
+                      Pbias =   100 * sum(pred - obs, na.rm = TRUE) /  sum(obs, na.rm = TRUE))
+  if (!is.null(p_occ)) {
+    eps <- 1e-15
+    p_occ <- pmax( pmin(p_occ, 1 - eps), eps)
+    obs_occ <- as.integer(obs > 0)
+    out$Occurrence_LogLoss <- -mean(obs_occ * log(p_occ) + (1 - obs_occ) * log(1 - p_occ))
+    out$Occurrence_Brier <-  mean((obs_occ - p_occ)^2)
+    out$Occurrence_AUC <-   tryCatch(as.numeric( pROC::auc(obs_occ, p_occ)),error = function(e) NA )
+      }
+      out
+      }
+    
 
 cv_zeroinfl_metrics <- function(obs,pred, p_zero = NULL) {
     out <- data.frame(Zero_Rate_Observed =  mean(obs == 0),
@@ -134,17 +136,15 @@ get_cv_scores <- function(dat, family_name) {
   }
   
   if (family_name == "tweedie") {
-    out <- cbind( out,cv_tweedie_metrics(dat$obs, dat$pred) )
+    out <- cbind( out,cv_tweedie_metrics(dat$obs, dat$pred,p = m$model$family$get_pars()$p) )
     }
- if (any(family_name == "binomial") &&
-       any(family_name %in% c("tweedie", "Gamma", "lognormal","truncated_nbinom2"))) {
-     
-     out <- cbind(
-       out,
-       cv_delta_metrics(dat$obs, dat$pred)
-     )
-   }
-   
+ is_delta <- any(family_name == "binomial") & any(  family_name %in%   c("Gamma",  "lognormal","truncated_nbinom2", "tweedie" ))
+ if (is_delta) {
+   p_occ <- NULL
+  if ("p_occ" %in% names(dat))
+    p_occ <- dat$p_occ
+    out <- cbind(   out, cv_delta_metrics(dat$obs,dat$pred, p_occ = p_occ))
+    }
   if (grepl("zi|zero", family_name, ignore.case = TRUE)) {
     out <- cbind( out,cv_zeroinfl_metrics(dat$obs, dat$pred))
   }

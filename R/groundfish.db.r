@@ -697,8 +697,13 @@ if(grepl('odbc.redo', DS)) db.setup() #Chooses RODBC vs ROracle based on R versi
                                 #odbcClose(connect)
                                 set = bio.utilities::toNums(set,2:ncol(set))
                                 names(set) = tolower(names(set))
-                                save ( set, file=fn, compress=F )
-    }
+                                #there are duplicate rows, id them and remove those with a null FWT if one has it and the other does not
+                                set <- set %>%
+                                  group_by(mission, setno, spec, specimen_id) %>%
+                                  filter(!(n() > 1 & is.na(fwt))) %>%
+                                  ungroup()
+                                  save ( set, file=fn, compress=F )
+                                  }
   if(DS %in% c('polygons', 'polygons.redo')){
     fn = file.path( loc, "gspolygons.rdata")
     if(grepl('redo',DS)){
