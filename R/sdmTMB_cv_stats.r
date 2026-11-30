@@ -12,7 +12,7 @@ sdmTMB_cv_stats <- function(response_var,offset_var,denom_var) {
   z  <- paste0(m$family$family,"(link = ",m$family$link,")" )
   if(length(z)>1) z = paste(z,collapse=" + ")
   x$Family = z
-  x$cAIC <- cAIC(m, what = "cAIC")
+  x$cAIC <- tryCatch(cAIC(m, what = "cAIC"),error = function(e) NA)
   x$AIC <- AIC(m)
   x$rho <- tryCatch(m$sd_report[[1]]["rho"],error = function(e) NA)
   x$`Matern range` <- tryCatch(m$sd_report[[1]]["range"], error = function(e) NA)
@@ -24,7 +24,7 @@ sdmTMB_cv_stats <- function(response_var,offset_var,denom_var) {
   fam <- m$family$family
   train_dat <- subset(fitTT, tt == "train")
   test_dat  <- subset(fitTT, tt == "test")
-  
+  browser()
   train_stats <- get_cv_scores(train_dat, fam)
   test_stats  <- get_cv_scores(test_dat, fam)
   
@@ -62,29 +62,30 @@ sdmTMBcv_predictions <- function(object, response_var,denom_var, offset_var = NU
     
     train <- subset(x, fold_id != i)
     test  <- subset(x, fold_id == i)
-    
     if (is_delta) {
-        train$p_occ <-  predict(   mod,  newdata = train,  model = 1,   type = "response"  )$est
-        test$p_occ <- test$cv_predicted_1
-        }
+        train$p_occ <-  apply(predict(   mod,  newdata = train,  model = 1,  offset = train[[offset_var]], type = "response" ,nsim=100 ),1,mean)
+        test$p_occ <-   apply(predict(   mod,  newdata = test,  model = 1,  offset = test[[offset_var]], type = "response" ,nsim=100 ),1,mean)
+      
+          }
 
-
+    if(!is_delta){
     if(is.null(offset_var)) {
       pr <- predict(mod, newdata = train)
     } else {
       stopifnot(offset_var %in% names(train))
       pr <- predict(  mod, newdata = train,offset = train[[offset_var]], type='response')
     }
+      
+    }
     
     train$obs  <- train[[response_var]]
-    train$pred <- pr$est
+    train$pred <- train$cv_predicted
     
-    if(fam=='binomial'){
+    if(all(fam=='binomial' & !is_delta)){
       ii = which(train[[denom_var]]>0)
       train = train[ii,]
       train$obs  <- train[[response_var]] / train[[denom_var]]
       train$pred <- pr$est[ii]
-      
       }
     ###need to add a denominatory variable if binomial if()
     train$tt   <- "train"
@@ -92,7 +93,7 @@ sdmTMBcv_predictions <- function(object, response_var,denom_var, offset_var = NU
     test$obs  <- test[[response_var]]
     test$pred <- test$cv_predicted
     
-    if(fam=='binomial'){
+    if(all(fam=='binomial' & !is_delta)){
          ii = which(test[[denom_var]]>0)
         test = test[ii,]
         test$obs  <- test[[response_var]] / test[[denom_var]]
@@ -189,26 +190,28 @@ get_cv_scores <- function(dat, family_name) {
             RMSE = Metrics::rmse(dat$obs, dat$pred),
             Bias = mean(dat$pred - dat$obs, na.rm = TRUE)
             )
-  
-  if (family_name == "binomial") {
+   is_delta <- any(family_name == "binomial") & any(  family_name %in%   c("Gamma",  "lognormal","truncated_nbinom2", "tweedie" ))
+   
+  if (all(family_name == "binomial" & !is_delta)) {
     out <- cbind( out,cv_binomial_metrics(dat$obs, dat$pred))
   }
   
-  if (family_name %in% c("poisson","nbinom1", "nbinom2")) {
+  if (all(family_name %in% c("poisson","nbinom1", "nbinom2") &  !is_delta)) {
     out <- cbind(   out,  cv_count_metrics(dat$obs, dat$pred) )
   }
   
-  if (family_name == "tweedie") {
+  if (all(family_name == "tweedie" & !is_delta)) {
     out <- cbind( out,cv_tweedie_metrics(dat$obs, dat$pred,p = m$model$family$get_pars()$p) )
     }
- is_delta <- any(family_name == "binomial") & any(  family_name %in%   c("Gamma",  "lognormal","truncated_nbinom2", "tweedie" ))
- if (is_delta) {
+ 
+   if (is_delta) {
    p_occ <- NULL
   if ("p_occ" %in% names(dat))
     p_occ <- dat$p_occ
     out <- cbind(   out, cv_delta_metrics(dat$obs,dat$pred, p_occ = p_occ))
-    }
-  if (grepl("zi|zero", family_name, ignore.case = TRUE)) {
+   }
+   
+  if (all(grepl("zi|zero", family_name, ignore.case = TRUE) & !is_delta)) {
     out <- cbind( out,cv_zeroinfl_metrics(dat$obs, dat$pred))
   }
   
