@@ -24,7 +24,6 @@ sdmTMB_cv_stats <- function(response_var,offset_var,denom_var) {
   fam <- m$family$family
   train_dat <- subset(fitTT, tt == "train")
   test_dat  <- subset(fitTT, tt == "test")
-  browser()
   train_stats <- get_cv_scores(train_dat, fam)
   test_stats  <- get_cv_scores(test_dat, fam)
   
@@ -136,9 +135,9 @@ cv_count_metrics <- function(obs, pred) {
 
 cv_tweedie_metrics <- function(obs, pred,p) {
     pred <- pmax(pred, 1e-10)
-   deviance=tweedie::tweedie.dev(   y = obs, mu = pred,  power = p )
+
    pbias = 100 * sum(pred - obs, na.rm = TRUE) / sum(obs, na.rm = TRUE)
-   data.frame( Tweedie_Deviance = deviance,
+   data.frame(
               R2 = 1 - sum((obs - pred)^2, na.rm = TRUE) /sum((obs - mean(obs, na.rm = TRUE))^2, na.rm = TRUE),
               Pbias = pbias)
     }
