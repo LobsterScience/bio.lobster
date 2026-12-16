@@ -1,5 +1,5 @@
 #' @export
-Fecundity = function(lfa="all areas",cl){
+Fecundity = function(lfa="all areas",cl,clutch_fullness_adj=F){
 
 
 	pl = data.frame(LFA=c("LFA27-30","LFA33","all areas"),
@@ -8,6 +8,10 @@ Fecundity = function(lfa="all areas",cl){
 
 	pF = with(subset(pl,LFA==lfa),	a * cl^b )
 
+	if(clutch_fullness_adj){
+	  #from cook et al HCR csas
+	  pF = 0.0106884 * cl^ 3.0903876 
+	  }
 
 	return(pF)
 }

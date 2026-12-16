@@ -31,11 +31,12 @@ RV_sets <- function(length_group=5, aggregate=T, by_sex=F){
   deL = merge(deL,ss,all.x=T)
   j = is.na(deL$LFA)
   #egg production
-  i = deL$fsex %in% c(2,3)
+  i = which(deL$fsex %in% c(2,3))
   j = which(!is.na(deL$LFA))
   i = intersect(i,j)
   deL$EggProd = 0
   deL$EggProd[i] = eggProduction(cl=deL$flen[i],lfa=deL$LFA[i],year=deL$year[i]) * deL$clen[i]
+  
   j = which(is.na(deL$LFA))
   deL$EggProd[j] = NA
   
